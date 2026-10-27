@@ -38,14 +38,25 @@ sanitised down to `[A-Za-z0-9 .,:'()/+-]` and can only ever produce `say Hermes:
 | id | classname | template | height (u) | console_ok |
 |---|---|---|---|---|
 | `chicken` | `chicken` | `hs_tpl_chicken` | 24 | yes — S1, 2026-10-25 |
-| `car_wreck` | `prop_dynamic` | `hs_tpl_car_wreck` | 64 — **unmeasured** | no |
-| `car_hatch` | `prop_dynamic` | `hs_tpl_car_hatch` | 64 — **unmeasured** | no |
+| `car_wreck` | `prop_dynamic` | `hs_tpl_car_wreck` | 64 — measured 2026-10-25 | no |
+| `car_hatch` | `prop_dynamic` | `hs_tpl_car_hatch` | 64 — measured 2026-10-27 | no |
 | `car_van` | `prop_dynamic` | `hs_tpl_car_van` | 96 — **unmeasured** | no |
 
 The three vehicles are VPK-listed single-model props (`dust_car_wreck_body`, `cara_82hatchback`, `van`):
 dust2's own hatchback/taxi/flatbed ship as 4-part models, so they would spawn as one decapitated piece. Their
-heights are only used for `stack` spacing and are **placeholders** until the Task 4.8 live stack readback
-measures them; fix them there and regenerate.
+heights are only used for `stack` spacing.
+
+**Measured stacks (Task 4.8).** `car_wreck 3 stack 64` on 2026-10-25: the user reported each resting on the
+one below. `car_hatch 3 stack 64` on 2026-10-27: `[hs] spawned 3 car_hatch at …,z -120.4; …,z -56.4; …,z 7.6`
+(64 u apart), the camera was aimed at the group with `setang_exact`, and the user — asked only to describe what
+was in front and how the vehicles were arranged — answered "cars stacked". `car_van 3 stack 96` spawned in the
+same session (96 u apart) but was not separately confirmed by eye.
+
+**A spawned vehicle can be gone seconds after it appears.** In that same 2026-10-27 session `hs_clear all`
+answered `[hs] cleared 0` while `hs_ping` had just answered `pong 6` — the vehicles existed at spawn (and the
+user had just seen the stack), then were removed without an `hs_clear`, while four chickens spawned earlier
+persisted until cleared. Cause unproven (a fall-cull or a round/entity cleanup are the candidates), so do not
+treat a vehicle count as durable evidence: read it back in the same breath as the spawn.
 
 `console_ok` is `True` only where a recorded spike saw the entity **render**; a spawn of an unproven
 class is refused with "needs the sandbox" instead of silently drawing nothing (that is what went wrong
@@ -226,6 +237,12 @@ line (or its `error`).
 
 The console allowlist (`recipes.ALLOWED`) gains exactly three shapes: `map de_dust2`, `status`, and
 `hu_<name> [args]`. No other map, no other console command.
+
+**Known gap, measured 2026-10-27:** that load gets the *script* into the world but does not put the *player*
+in it. The documented playable sequence above starts with `mp_warmup_end` → `mp_restartgame 1` → `jointeam`;
+the run path sends neither, so right after a pipeline reload a solo client can sit below the map (user, looking
+at the screen: "i am underground in ct spawn") until those three are sent by hand. Send them before handing the
+client to a human for a visual check, or the verdict step is taken from a camera looking at the void.
 
 `sandbox_run.restore_sandbox(db, host_id="pomps-pc")` is the manual way back. The library call is
 `sandbox_run.run_user_script(db, host_id=..., name=..., code=..., compile_host_id=...)`; `s2docs pipeline
