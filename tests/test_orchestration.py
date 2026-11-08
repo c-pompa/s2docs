@@ -183,6 +183,21 @@ def test_custom_workflow_validation(orch):
         orch.start("nope", "x")
     with pytest.raises(OrchestrationError, match="supports"):
         orch.start("cs2_camera_addon", "x", game="deadlock")
+    dl = orch.start("custom", "deadlock coach", game="deadlock", addon="deadlock_coach", custom_steps=ok)
+    assert (orch.get(dl.project_id).game, orch.get(dl.project_id).addon) == ("deadlock", "deadlock_coach")
+
+
+def test_abandon_project(orch):
+    ok = [m.CustomStep(id="a", title="A", instructions="do")]
+    pid = orch.start("custom", "filed under the wrong game", custom_steps=ok).project_id
+    with pytest.raises(OrchestrationError, match="reason"):
+        orch.abandon(pid, "  ")
+    assert orch.abandon(pid, "superseded by p-new").status == "abandoned"
+    assert [p.id for p in orch.list("abandoned")] == [pid] and orch.list("active") == []
+    last = orch.get(pid).recent_events[0]
+    assert (last.event, last.detail) == ("abandoned", "superseded by p-new")
+    with pytest.raises(OrchestrationError, match="abandoned"):
+        orch.update(pid, "a", "done", notes="too late")
 
 
 def test_orchestration_api(db, tmp_path):
@@ -212,6 +227,9 @@ def test_orchestration_api(db, tmp_path):
             "console_transcript",
         )
         assert c.get("/api/projects/p-missing").status_code == 404
+        r = c.post(f"/api/projects/{pid}/abandon", json={"reason": "superseded"})
+        assert r.status_code == 200 and r.json()["status"] == "abandoned"
+        assert c.post("/api/projects/p-missing/abandon", json={"reason": "x"}).status_code == 404
 
 
 def test_orchestration_mcp(db, tmp_path):
@@ -239,9 +257,13 @@ def test_orchestration_mcp(db, tmp_path):
             listed = await c.call_tool("list_evidence", {"project_id": pid})
             text = await c.call_tool("get_prompt_text", {"name": "orchestrate", "arguments": {"goal": "iso view"}})
             kickoff = await c.get_prompt("orchestrate", {"goal": "isometric viewer"})
-            return started, gate, ev, ok, listed, text, kickoff
+            dropped = await c.call_tool("abandon_project", {"project_id": pid, "reason": "filed under the wrong game"})
+            gone = await c.call_tool("list_projects", {"status": "abandoned"})
+            return started, gate, ev, ok, listed, text, kickoff, dropped, gone
 
-    started, gate, ev, ok, listed, text, kickoff = anyio.run(main)
+    started, gate, ev, ok, listed, text, kickoff, dropped, gone = anyio.run(main)
+    assert dropped.structured_content["status"] == "abandoned"
+    assert [p["id"] for p in gone.structured_content["result"]] == [started.structured_content["project_id"]]
     assert started.structured_content["addon"] == "iso_view"
     assert gate.is_error and "evidence" in gate.content[0].text
     assert not ev.is_error and ev.structured_content["kind"] == "console_transcript"

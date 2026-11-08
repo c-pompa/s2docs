@@ -30,6 +30,7 @@ def test_tools_are_listed_read_only(server):
         "write_addon_file",
         "start_project",
         "update_step",
+        "abandon_project",
         "register_host",
         "probe_host",
         "claim_host",
