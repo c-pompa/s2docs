@@ -150,6 +150,53 @@ function LiveTab({ draft, setDraft }) {
   ] })
 }
 
+const VERDICT_TONE = { BUILD: 'verified', MAYBE: 'sent', TAG: 'sent', SKIP: 'refused' }
+
+function DeadlockTab() {
+  const q = useQuery({ queryKey: [ID, 'deadlock'], queryFn: () => api.rest('/deadlock/state'), refetchInterval: 3_000, retry: 0 })
+  const [question, setQuestion] = useState('')
+  const [answer, setAnswer] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const ask = async () => {
+    setBusy(true); setAnswer(null)
+    try { setAnswer(await api.rest('/deadlock/ask', { method: 'POST', body: { question }, timeoutMs: 40_000 })) }
+    catch (e) { setAnswer({ error: String(e?.message || e) }) } finally { setBusy(false) }
+  }
+  if (q.isError) return muted(`Coach unavailable: ${q.error?.message || 'no answer'} — set Settings → Plugins → s2studio → Deadlock coach URL.`)
+  const s = q.data
+  if (!s) return muted('Connecting to the coach…')
+  const mm = Math.floor(s.game_time_s / 60); const ss = String(s.game_time_s % 60).padStart(2, '0')
+  return jsxs('div', { className: 'space-y-3', children: [
+    jsxs('div', { className: 'flex flex-wrap items-center gap-2 text-xs', children: [
+      chip(s.live ? 'live' : 'no live data', s.live ? 'verified' : 'refused'),
+      chip(`match ${s.match_id ?? '—'}`, 'sent'), chip(`${mm}:${ss}`, 'sent'),
+      s.me ? chip(`me: ${s.me.hero} · lane ${s.me.lane}`, 'sent') : chip('me: not identified', 'refused')
+    ] }),
+    jsx(Section, { title: 'Buy next', children: s.recommendations.length
+      ? jsx('div', { className: 'space-y-1 text-sm', children: s.recommendations.map(r => jsxs('div', { key: r.item_id, children: [
+          jsx('b', { children: `${r.name} (${r.cost})` }), r.buy_now ? jsx(Badge, { variant: 'success', className: 'ml-2', children: 'buy now' }) : null,
+          muted(r.reasons.join('; '))] })) })
+      : muted('No suggestion yet') }),
+    jsx(Section, { title: 'Counter now?', children: s.counters.length
+      ? jsx('div', { className: 'space-y-2 text-xs', children: s.counters.map((a, i) => jsxs('div', { key: `${a.enemy}-${a.threat}-${i}`, children: [
+          jsxs('div', { className: 'flex items-center gap-2', children: [chip(a.verdict, VERDICT_TONE[a.verdict] || 'sent'),
+            jsx('b', { children: `${a.enemy}'s ${a.threat}` })] }),
+          ...a.options.map(o => muted(`${o.verdict} ${o.name} (${o.cost}): ${o.why}`)),
+          muted(`How to play it: ${a.tip}`)] })) })
+      : muted('Nothing to counter yet') }),
+    jsx(Section, { title: s.game_time_s < 540 ? 'Lane opponents' : 'Enemy team', children: jsx('div', { className: 'space-y-1 text-xs', children: [
+      ...s.matchups.map(m => muted(`Matchup vs ${m.enemy}: ${(100 * m.win_rate).toFixed(1)}% (${m.matches} matches)`)),
+      ...s.focus.map(p => jsx('div', { key: p.entity, children: `${p.hero} · ${p.net_worth} souls · ${p.items.join(', ') || 'no items'}` }))] }) }),
+    jsx(Section, { title: 'What changed', children: jsx('div', { className: 'space-y-1 text-xs', children: [...s.changes].reverse().map((c, i) =>
+      jsx('div', { key: i, children: `${Math.floor(c.game_time_s / 60)}:${String(c.game_time_s % 60).padStart(2, '0')} ${c.why} → ${c.top.join(', ')}` })) }) }),
+    jsx(Section, { title: 'Ask the coach', children: jsxs('div', { className: 'space-y-2', children: [
+      jsx(Textarea, { value: question, rows: 2, placeholder: 'e.g. what counters their Haze?', onChange: e => setQuestion(e.target.value) }),
+      jsx(Button, { size: 'sm', disabled: busy || !question.trim(), onClick: ask, children: busy ? 'Thinking…' : 'Ask' }),
+      answer ? jsx('div', { className: 'text-sm', children: answer.error || answer.answer }) : null
+    ] }) })
+  ] })
+}
+
 function Page() {
   const search = (window.location.hash.split('?')[1]) || window.location.search.slice(1)
   const params = new URLSearchParams(search || '')
@@ -159,9 +206,10 @@ function Page() {
   return jsxs('div', { className: 'mx-auto max-w-6xl space-y-3 p-4', children: [
     jsxs('div', { className: 'flex items-center gap-2', children: [
       jsx('h2', { className: 'mr-4 text-lg font-semibold', children: 'Source 2 Studio' }),
-      ...[['live', 'Live'], ['catalog', 'Catalog'], ['runs', 'Test runs']].map(([k, label]) => jsx(Button, { key: k, size: 'sm', variant: tab === k ? 'outline' : 'ghost', onClick: () => setTab(k), children: label }))
+      ...[['live', 'Live'], ['catalog', 'Catalog'], ['runs', 'Test runs'], ['deadlock', 'Deadlock']].map(([k, label]) => jsx(Button, { key: k, size: 'sm', variant: tab === k ? 'outline' : 'ghost', onClick: () => setTab(k), children: label }))
     ] }),
-    tab === 'live' ? jsx(LiveTab, { draft, setDraft }) : tab === 'catalog' ? jsx(CatalogTab, { onSpawn: spawn }) : jsx(RunsTab, { initial: params.get('run') })
+    tab === 'live' ? jsx(LiveTab, { draft, setDraft }) : tab === 'catalog' ? jsx(CatalogTab, { onSpawn: spawn })
+      : tab === 'deadlock' ? jsx(DeadlockTab, {}) : jsx(RunsTab, { initial: params.get('run') })
   ] })
 }
 
@@ -173,6 +221,6 @@ export default {
     api = ctx
     ctx.register({ id: 'page', area: ROUTES_AREA, data: { path: PATH }, render: () => jsx('div', { className: 'h-full overflow-y-auto', children: jsx(Page, {}) }) })
     ctx.register({ id: 'nav', area: SIDEBAR_NAV_AREA, order: 62, data: { codicon: 'game', label: 'Source 2 Studio', path: PATH } })
-    ctx.register({ id: 'open', area: PALETTE_AREA, data: { id: `${ID}.open`, label: 'Source 2 Studio: open', keywords: ['cs2', 'source2', 'catalog', 'bots', 'chickens', 's2docs'], run: () => { haptic('tap'); host.navigate(PATH) } } })
+    ctx.register({ id: 'open', area: PALETTE_AREA, data: { id: `${ID}.open`, label: 'Source 2 Studio: open', keywords: ['cs2', 'source2', 'catalog', 'bots', 'chickens', 's2docs', 'deadlock', 'counter'], run: () => { haptic('tap'); host.navigate(PATH) } } })
   }
 }
