@@ -129,7 +129,7 @@ claude mcp add --transport http s2docs http://127.0.0.1:8000/mcp
 |---|---|
 | `validate_cs_script` | Type-checks a script with `tsc` against this build's `point_script.d.ts`. Diagnostics are categorized (`unknown_api`, `needs_type_narrowing` with the cast to use, `deprecated_api`, …) |
 | `validate_cfg` | Checks every cfg line against the indexed convars: unknown names (with suggestions), out-of-range values, cheat flags, client vs server |
-| `scaffold_addon`, `list_addons`, `get_addon`, `read_addon_file`, `write_addon_file` | Local addon workspace (`$S2DOCS_WORKSPACE`, default `data/workspace`). Writes text sources only, with no path escapes and no overwrites unless asked |
+| `scaffold_addon`, `list_addons`, `get_addon`, `read_addon_file`, `write_addon_file` | Local addon workspace (`$S2DOCS_WORKSPACE`, default `data/workspace`): CS2 addons under `cs2/content/csgo_addons/`, Deadlock Panorama mods under `deadlock/mods/` (Deadlock has no Workshop Tools or cs_script; mods ship to `game/citadel/addons`). Writes text sources only, with no path escapes and no overwrites unless asked |
 
 | Host tools | |
 |---|---|
@@ -187,6 +187,7 @@ CLI: `s2docs job enqueue|list|show|next|start|event|attach|shot-request|finish|r
 | `next_step` | Ready steps, each with instructions, the tools to use, rendered prompt text, and its gate |
 | `update_step` | `in_progress` / `done` / `blocked` / `skipped`, with notes and artifacts. `done` runs the step's gate on the server |
 | `get_project`, `list_projects`, `get_prompt_text` | State, history, and prompt text for clients that can't fetch prompts mid-task |
+| `abandon_project` | Retires a project for good (e.g. filed under the wrong game); steps and evidence are kept |
 
 ### Orchestration
 The server holds the plan and the quality gates. The client's model does the work. Start with the `orchestrate` prompt ("build an isometric Diablo-style viewer for CS2"), or call `start_project` directly:

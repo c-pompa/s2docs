@@ -354,6 +354,15 @@ def update_step(project_id: str, step_id: str, body: UpdateStepIn, orch: Orch):
     return orch.update(project_id, step_id, body.status, notes=body.notes, artifacts=body.artifacts)
 
 
+class AbandonIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/projects/{project_id}/abandon", response_model=m.Project)
+def abandon_project(project_id: str, body: AbandonIn, orch: Orch, base: Base):
+    return _rebased(orch.abandon(project_id, body.reason), base, lambda b, r: weburls.project_url(b, r.game, r.id))
+
+
 # --------------------------------------------------------------- hosts
 def get_db_only(request: Request) -> Database:
     return request.app.state.db

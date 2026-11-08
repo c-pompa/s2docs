@@ -116,11 +116,27 @@ def test_scaffold_and_file_safety(repo: Repository, tmp_path):
         ws.write_file(tmp_path, "cs2", "jump_arena", "scripts/jump_arena.js", "x")  # no overwrite
     f = ws.write_file(tmp_path, "cs2", "jump_arena", "scripts/jump_arena.js", "// v2", overwrite=True)
     assert f.size == 5 and ws.read_file(tmp_path, "cs2", "jump_arena", "scripts/jump_arena.js") == "// v2"
-    with pytest.raises(ws.WorkspaceError):
-        ws.scaffold(tmp_path, repo, game="deadlock", name="nope")  # no workshop tools for deadlock
     plain = ws.scaffold(tmp_path, repo, game="cs2", name="plain_addon", with_script=False)
     assert not any(f.path.endswith(".js") for f in plain.files)
     assert "cs_script" not in ws.read_file(tmp_path, "cs2", "plain_addon", "README.md").replace("(no cs_script)", "")
+
+
+def test_deadlock_scaffold_is_a_panorama_mod(repo: Repository, tmp_path):
+    # Deadlock has no Workshop Tools and no addon root (gameinfo.gi mounts only citadel + core), so its "addon" is
+    # a community VPK mod: Panorama sources here, shipped as game/citadel/addons/pak01_dir.vpk.
+    with pytest.raises(ws.WorkspaceError, match="cs_script exists only in CS2"):
+        ws.scaffold(tmp_path, repo, game="deadlock", name="nope", with_script=True)
+    assert not (tmp_path / "deadlock" / "mods" / "nope").exists()  # refused before touching disk
+    mod = ws.scaffold(tmp_path, repo, game="deadlock", name="coach_hud")
+    assert mod.root.endswith("deadlock/mods/coach_hud")
+    paths = {f.path for f in mod.files}
+    assert {"README.md", "panorama/layout/.gitkeep", "panorama/scripts/.gitkeep", "panorama/styles/.gitkeep"} <= paths
+    assert not any(p.endswith(".js") for p in paths)
+    readme = ws.read_file(tmp_path, "deadlock", "coach_hud", "README.md")
+    assert "game/citadel/addons" in readme and "SearchPaths" in readme and "cs_script" not in readme
+    ws.write_file(tmp_path, "deadlock", "coach_hud", "panorama/layout/coach_hud.xml", "<root/>")
+    assert ws.list_addons(tmp_path, "deadlock") == ["coach_hud"]
+    assert ws.list_addons(tmp_path, "cs2") == []
 
 
 @needs_tsc
