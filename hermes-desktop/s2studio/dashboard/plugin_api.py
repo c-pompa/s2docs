@@ -16,6 +16,8 @@ Routes:
   GET  /live/actions?host_id= -> s2docs GET /api/live/actions (the recent-actions list)
   POST /intent {text, host_id} -> { envelope, plan } | { unsupported } (the model call lives here)
   POST /act {host_id, envelope, text} -> the s2docs LiveAction (source="plugin", judged by readback)
+  GET  /deadlock/state        -> dlcoach GET /api/state (the Deadlock tab's live, 3 s-refreshed view)
+  POST /deadlock/ask {question} -> { answer, context }: dlcoach /api/context + one model call
 """
 
 from __future__ import annotations
@@ -176,3 +178,56 @@ def intent(body: Annotated[dict, Body()]):
 def act(body: Annotated[dict, Body()]):
     return s2("POST", "/api/live/actions", {"host_id": body.get("host_id"), "envelope": body.get("envelope"),
                                             "source": "plugin", "text": body.get("text")}, timeout=120)
+
+
+# ------------------------------------------------------------------ Deadlock coach (dlcoach on the game PC)
+COACH_SYSTEM = (
+    "You coach a Deadlock player mid-match. Answer in at most two short sentences, the item or action first. "
+    "Use only the match context given; if it says no match or no live data, say so in one sentence."
+)
+
+
+def coach_base() -> str:
+    return (os.environ.get("S2STUDIO_COACH_URL") or _settings().get("coach_url") or "").rstrip("/")
+
+
+def _coach_token() -> str:
+    try:
+        from agent.secret_scope import get_secret
+    except ImportError:  # outside Hermes (the s2docs test suite)
+        return os.environ.get("DLCOACH_TOKEN", "")
+    return get_secret("DLCOACH_TOKEN", "") or ""
+
+
+def coach(path: str, *, timeout: float = 10.0, text: bool = False):
+    base = coach_base()
+    if not base:
+        raise HTTPException(503, "set the s2studio 'coach_url' setting (e.g. http://10.88.20.235:28750)")
+    req = urllib.request.Request(base + path, headers={"Authorization": f"Bearer {_coach_token()}"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = r.read().decode()
+    except urllib.error.HTTPError as e:
+        raise HTTPException(e.code, f"coach: {e.read().decode(errors='replace')[:300]}") from e
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise HTTPException(502, f"coach unreachable at {base}: {e}") from e
+    return body if text else json.loads(body)
+
+
+@router.get("/deadlock/state")
+def deadlock_state():
+    return coach("/api/state")
+
+
+@router.post("/deadlock/ask")
+def deadlock_ask(body: Annotated[dict, Body()]):
+    question = str(body.get("question") or "").strip()[:500]
+    if not question:
+        raise HTTPException(422, "question is empty")
+    context = coach("/api/context", text=True)
+    from agent.auxiliary_client import call_llm
+
+    resp = call_llm(task="s2studio_deadlock", temperature=0.2, max_tokens=120, timeout=30,
+                    messages=[{"role": "system", "content": COACH_SYSTEM},
+                              {"role": "user", "content": f"{context}\n\nQuestion: {question}"}])
+    return {"answer": (resp.choices[0].message.content or "").strip(), "context": context}

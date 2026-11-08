@@ -29,3 +29,8 @@ config_schema:
     description: >-
       When on, a "!h ..." line typed in CS2 chat is turned into an action and run at once (it is still
       validated and allowlisted). When off it waits in the Live tab for you to press Run.
+  coach_url:
+    type: str
+    default: ""
+    label: Deadlock coach URL
+    description: Where dlcoach serve answers on the game PC, e.g. http://10.88.20.235:28750 (token from DLCOACH_TOKEN in .env).
