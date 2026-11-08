@@ -320,6 +320,13 @@ OPERATIONS: tuple[Operation, ...] = (
         note="a failing gate comes back as the problems to fix, not as a stored 'done'",
     ),
     Operation(
+        id="project_abandon",
+        summary="Retire a project for good (steps and evidence are kept)",
+        module="s2docs.orchestration.engine", function="Orchestrator.abandon",
+        surfaces=frozenset({"api", "mcp"}),
+        cli=("project", "abandon"), api=("POST", "/api/projects/{project_id}/abandon"), mcp="abandon_project",
+    ),
+    Operation(
         id="project_get",
         summary="Full project state: every step's status, notes, artifacts and events",
         module="s2docs.orchestration.engine", function="Orchestrator.get",

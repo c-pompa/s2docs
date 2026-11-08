@@ -45,7 +45,7 @@ def test_manifest_and_python_half():
     manifest = yaml.safe_load((PLUGIN / "plugin.yaml").read_text(encoding="utf-8"))
     assert manifest["name"] == "s2studio" == PLUGIN.name  # the folder name IS the plugin id
     assert manifest["manifest_version"] == 2
-    assert set(manifest["config_schema"]) == {"s2docs_url", "default_host", "chat_auto_run"}
+    assert set(manifest["config_schema"]) == {"s2docs_url", "default_host", "chat_auto_run", "coach_url"}
     assert manifest["config_schema"]["default_host"]["default"] == "pomps-pc"
 
     dash = json.loads((PLUGIN / "dashboard" / "manifest.json").read_text(encoding="utf-8"))
@@ -169,6 +169,44 @@ def test_ids_are_checked_before_proxying(wired):
     _, c = wired
     assert c.get("/api/plugins/s2studio/runs/..%2Fhosts").status_code in (404, 422)
     assert c.get("/api/plugins/s2studio/artifact/j-1/..%2Fx").status_code in (404, 422)
+
+
+# --------------------------------------------------- Task 6.2: the Deadlock coach proxy (dlcoach)
+
+
+def test_deadlock_routes_proxy_the_coach(monkeypatch):
+    """The two Deadlock routes are a thin proxy over dlcoach: state is JSON, ask refuses an empty
+    question before any model call, and an unset coach_url is a 503 the page can explain."""
+    api = _load("s2studio_api_dl", PLUGIN / "dashboard" / "plugin_api.py")
+    app = FastAPI()
+    app.include_router(api.router)
+    coach_app = FastAPI()
+
+    @coach_app.get("/api/state")
+    def _state():
+        return {"match_id": 1, "recommendations": [{"name": "Healbane"}]}
+
+    @coach_app.get("/api/context")
+    def _ctx():
+        from fastapi.responses import PlainTextResponse
+        return PlainTextResponse("Match 1 at 4:00. I play Haze.")
+
+    server = uvicorn.Server(uvicorn.Config(coach_app, host="127.0.0.1", port=0, log_level="error"))
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    while not server.started:
+        time.sleep(0.05)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    monkeypatch.setenv("S2STUDIO_COACH_URL", f"http://127.0.0.1:{port}")
+    try:
+        c = TestClient(app)
+        assert c.get("/deadlock/state").json()["recommendations"][0]["name"] == "Healbane"
+        assert c.post("/deadlock/ask", json={"question": ""}).status_code == 422
+        monkeypatch.delenv("S2STUDIO_COACH_URL")
+        assert c.get("/deadlock/state").status_code == 503
+    finally:
+        server.should_exit = True
+        t.join(5)
 
 
 # ---------------------------------------------------------------- Task 3.4: the page

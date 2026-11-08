@@ -1332,7 +1332,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("scaffold", help="Create a new addon in the local workspace")
     p.add_argument("name")
-    p.add_argument("--game", default="cs2", choices=["cs2"])
+    p.add_argument("--game", default="cs2", choices=["cs2", "deadlock"])
     p.set_defaults(fn=_cmd_scaffold)
 
     p = sub.add_parser("asset", help="Author Source 2 asset documents (model .vmdl, material .vmat) in an addon")

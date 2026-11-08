@@ -384,10 +384,17 @@ class Orchestrator:
         return self.brief(pid)
 
     def abandon(self, pid: str, reason: str) -> m.Project:
+        """Retire a project for good (e.g. filed under the wrong game); its steps and evidence are kept."""
+        if not reason.strip():
+            raise OrchestrationError("abandoning a project needs a reason (it is recorded as the last event)")
         self._load(pid)
         with self.db.writer() as conn, conn:
-            conn.execute("UPDATE projects SET status = 'abandoned' WHERE id = ?", (pid,))
-            self._event(conn, pid, None, "abandoned", reason)
+            conn.execute(
+                "UPDATE projects SET status = 'abandoned', updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
+                "WHERE id = ?",
+                (pid,),
+            )
+            self._event(conn, pid, None, "abandoned", reason.strip())
         return self._load(pid)
 
     # ---------------------------------------------------------------- gates

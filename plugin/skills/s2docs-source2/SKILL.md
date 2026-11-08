@@ -88,7 +88,7 @@ Steps that need a machine other than this one are explicit:
   `job_event` for timeline entries, `job_verdict` to answer a human-review step, `job_finish`
   (summary must say what, why, learned and next), `job_link` to tie a run to the record it is
   about, `job_screenshots` for the shots tied to a step.
-- **Projects** — `start_project`, `next_step`, `update_step`, `get_project`, `list_projects` for
+- **Projects** — `start_project`, `next_step`, `update_step`, `get_project`, `list_projects`, `abandon_project` for
   multi-step recipes (`list_workflows` shows the recipes). `update_step` with `done` runs that
   step's gate; a failed gate means the step is not done, not that the gate is wrong.
 

@@ -1,7 +1,8 @@
-"""Local addon workspace: scaffold CS2 addons and read/write their source files safely.
+"""Local addon workspace: scaffold CS2 addons and Deadlock mods, and read/write their source files safely.
 
-Layout mirrors the game install so a later push is a straight copy:
+Layout mirrors where each game reads its sources, so a later push is a straight copy:
     <workspace>/cs2/content/csgo_addons/<addon>/   (sources Hammer and resourcecompiler read)
+    <workspace>/deadlock/mods/<addon>/             (Panorama sources of a community VPK mod; see GAME_CONTENT_DIRS)
 
 Safety: addon names are restricted to [a-z0-9_]; every path is resolved and must stay
 inside the addon root; only text source formats can be written; overwrites are opt-in.
@@ -40,8 +41,15 @@ WRITABLE_SUFFIXES = {
 }
 MAX_FILE_BYTES = 2 * 1024 * 1024
 CONTENT_SUBDIRS = ("scripts", "maps", "materials", "models", "sounds", "panorama", "cfg")
+# Deadlock has no Workshop Tools and no addon root: its gameinfo.gi mounts only `Game citadel` and `Game core`
+# (read on pomps-pc 2026-11-07). A Deadlock "addon" is therefore a community VPK mod: Panorama sources compiled
+# into game/citadel/addons/pak01_dir.vpk, mounted by one `Game citadel/addons` SearchPaths line. The workspace
+# keeps those sources under mods/, a directory of ours, since the game has none to mirror.
+DEADLOCK_SUBDIRS = ("panorama/layout", "panorama/scripts", "panorama/styles", "cfg")
 
-GAME_CONTENT_DIRS = {"cs2": "content/csgo_addons"}
+GAME_CONTENT_DIRS = {"cs2": "content/csgo_addons", "deadlock": "mods"}
+GAME_SUBDIRS = {"cs2": CONTENT_SUBDIRS, "deadlock": DEADLOCK_SUBDIRS}
+SCRIPT_GAMES = {"cs2"}  # games with cs_script (point_script); a scaffold elsewhere has no starter script
 
 
 class WorkspaceError(ValueError):
@@ -172,6 +180,29 @@ CS2 addon scaffolded by s2docs (no cs_script).
 """
 
 
+_README_DEADLOCK_TEMPLATE = """\
+# {name}
+
+Deadlock mod scaffolded by s2docs. Deadlock has no Workshop Tools, no addon root and no map scripting, so
+this is a community VPK mod: Panorama layouts, scripts and styles that override or extend the stock UI.
+
+## Layout
+- `panorama/layout/` — `.xml` layouts (override a stock file by using its exact path and name)
+- `panorama/scripts/` — Panorama `.js` (no fetch or storage; `$.Msg` writes to console.log)
+- `panorama/styles/` — `.css`
+- `cfg/` — console configs (validate with `validate_cfg`, game=deadlock)
+
+## Build and ship
+1. Compile and pack on a tools host (desktop-pc), never on the PC you play on.
+2. Ship the result to `game/citadel/addons/pak01_dir.vpk` in the Deadlock install.
+3. Mount it once: back up `game/citadel/gameinfo.gi`, then add `Game citadel/addons` above `Game citadel` in
+   `SearchPaths`. Edit nothing else there. Steam rewrites the file on updates, which silently unloads the mod.
+
+## Rules
+Show nothing the game hides: no memory reads, injection, packet capture or input automation.
+"""
+
+
 def script_template(name: str) -> str:
     """The cs_script skeleton ``scaffold`` writes, as a string.
 
@@ -181,14 +212,22 @@ def script_template(name: str) -> str:
     return _SCRIPT_TEMPLATE.format(name=name)
 
 
-def scaffold(workspace: Path, repo: Repository, *, game: str, name: str, with_script: bool = True) -> m.Addon:
+def scaffold(workspace: Path, repo: Repository, *, game: str, name: str, with_script: bool | None = None) -> m.Addon:
+    """``with_script`` defaults to True where the game has cs_script (CS2) and False elsewhere."""
     root = addon_root(workspace, game, name)
+    if with_script is None:
+        with_script = game in SCRIPT_GAMES
+    if with_script and game not in SCRIPT_GAMES:
+        raise WorkspaceError(f"cs_script exists only in CS2; scaffold a {game} addon with with_script=false")
     if root.exists():
         raise WorkspaceError(f"addon {name!r} already exists at {root}")
-    for sub in CONTENT_SUBDIRS:
+    for sub in GAME_SUBDIRS[game]:
         (root / sub).mkdir(parents=True, exist_ok=True)
         (root / sub / ".gitkeep").touch()
-    readme = _README_TEMPLATE if with_script else _README_PLAIN_TEMPLATE
+    if game == "deadlock":
+        readme = _README_DEADLOCK_TEMPLATE
+    else:
+        readme = _README_TEMPLATE if with_script else _README_PLAIN_TEMPLATE
     (root / "README.md").write_text(readme.format(name=name), encoding="utf-8")
     if with_script:
         (root / "scripts" / f"{name}.js").write_text(_SCRIPT_TEMPLATE.format(name=name), encoding="utf-8")

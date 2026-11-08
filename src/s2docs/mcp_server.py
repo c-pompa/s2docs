@@ -366,10 +366,18 @@ def create_mcp_server(db: Database, workspace: Path | None = None) -> MCPServer:
         return run(lambda r: _validate_cfg(r, text, game=game, context=context))
 
     @server.tool(annotations=WRITES_WORKSPACE)
-    def scaffold_addon(name: AddonName, game: GameId = "cs2", with_script: bool = True) -> m.Addon:
-        """Create a new addon in the local workspace (content/csgo_addons/<name>/ with scripts/, maps/,
-        materials/, ...), a starter cs_script, Valve's point_script.d.ts + tsconfig.json, and a README with
-        the Hammer setup steps. Fails if the addon already exists."""
+    def scaffold_addon(
+        name: AddonName,
+        game: GameId = "cs2",
+        with_script: Annotated[
+            bool | None, Field(description="Starter cs_script; default true for cs2, false for deadlock")
+        ] = None,
+    ) -> m.Addon:
+        """Create a new addon in the local workspace. cs2: content/csgo_addons/<name>/ with scripts/, maps/,
+        materials/, ..., a starter cs_script, Valve's point_script.d.ts + tsconfig.json, and a README with the
+        Hammer setup steps. deadlock: mods/<name>/ with panorama/{layout,scripts,styles}/ and cfg/ for a
+        community VPK mod (no Workshop Tools, no cs_script), and a README on shipping it to
+        game/citadel/addons. Fails if the addon already exists."""
         check_game(game)
         return run(lambda r: ws.scaffold(workspace, r, game=game, name=name, with_script=with_script))
 
@@ -509,6 +517,15 @@ def create_mcp_server(db: Database, workspace: Path | None = None) -> MCPServer:
         """Record progress on a step and get the next brief. Marking 'done' runs the step's gate (e.g. all addon
         scripts must type-check); if it fails you get the problems back — fix them and retry."""
         return _orch(lambda: orch.update(project_id, step_id, status, notes=notes, artifacts=artifacts))
+
+    @server.tool(annotations=WRITES_WORKSPACE)
+    def abandon_project(
+        project_id: ProjectId,
+        reason: Annotated[str, Field(description="Why, e.g. 'superseded by p-1a2b3c4d' (recorded as an event)")],
+    ) -> m.Project:
+        """Retire a project for good: status 'abandoned', no further step updates. Steps, notes and evidence are
+        kept. Use it for a project filed wrongly or replaced by another."""
+        return _orch(lambda: orch.abandon(project_id, reason))
 
     @server.tool(annotations=READ_ONLY)
     def get_project(project_id: ProjectId) -> m.Project:
