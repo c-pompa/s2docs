@@ -35,6 +35,19 @@ DEFAULT_STUCK_SEC = 1800
 # S2DOCS_STUCK_PHASES merges over these per key — it does not replace the dict.
 DEFAULT_STUCK_PHASES: dict[str, int] = {"compile:vis_rays": 5400, "compile:vis_los": 5400}
 
+# The MCP transport's DNS-rebinding allowlist (mcp 2.x TransportSecuritySettings). `streamable_http_app()`
+# seeds it from its `host=` argument, which defaults to loopback — so a server bound to 0.0.0.0 answered
+# `421 Invalid Host header` to every request that arrived by LAN IP, tailnet IP or a front-door name,
+# even though those are exactly how clients reach it. These are the defaults the SDK used for a loopback
+# server; a deployment adds its own names with S2DOCS_MCP_ALLOWED_HOSTS / _ORIGINS (comma-separated,
+# `host` or `host:*` for any port), and nothing widens until it does.
+DEFAULT_MCP_ALLOWED_HOSTS: tuple[str, ...] = ("127.0.0.1:*", "localhost:*", "[::1]:*")
+DEFAULT_MCP_ALLOWED_ORIGINS: tuple[str, ...] = (
+    "http://127.0.0.1:*",
+    "http://localhost:*",
+    "http://[::1]:*",
+)
+
 
 @dataclass(frozen=True, slots=True)
 class Game:
@@ -107,6 +120,10 @@ class Settings:
     stuck_phases: dict[str, int] = field(default_factory=dict)  # per-phase overrides, merged over DEFAULT_STUCK_PHASES
     auth_token: str | None = None  # S2DOCS_AUTH_TOKEN; None = auth disabled (default)
     public_url: str | None = None  # S2DOCS_PUBLIC_URL; None = derive from the request / LAN fallback
+    # Hosts/Origins the MCP transport accepts (DNS-rebinding guard). Loopback by default; a deployment
+    # that is reached by LAN IP or a front-door name adds those in S2DOCS_MCP_ALLOWED_HOSTS/_ORIGINS.
+    mcp_allowed_hosts: tuple[str, ...] = DEFAULT_MCP_ALLOWED_HOSTS
+    mcp_allowed_origins: tuple[str, ...] = DEFAULT_MCP_ALLOWED_ORIGINS
 
     @property
     def auth_required(self) -> bool:
@@ -217,6 +234,20 @@ def _stuck_sec() -> int:
         return DEFAULT_STUCK_SEC
 
 
+def _env_list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    """A comma-separated env list (e.g. S2DOCS_MCP_ALLOWED_HOSTS), blanks dropped, `default` when unset.
+
+    An unset variable must mean the built-in default, never an empty allowlist: an empty list leaves the
+    MCP transport's DNS-rebinding guard switched on with nothing allowed, so a config typo would take
+    /mcp down instead of merely not widening it.
+    """
+    raw = (os.environ.get(name) or "").strip()
+    if not raw:
+        return default
+    values = tuple(part.strip() for part in raw.split(",") if part.strip())
+    return values or default
+
+
 @lru_cache
 def get_settings() -> Settings:
     raw_data_dir = _env_ref("S2DOCS_DATA_DIR")
@@ -232,6 +263,8 @@ def get_settings() -> Settings:
         stuck_phases=_stuck_phases(),
         auth_token=_env_ref("S2DOCS_AUTH_TOKEN") or None,
         public_url=(_env_ref("S2DOCS_PUBLIC_URL") or "").rstrip("/") or None,
+        mcp_allowed_hosts=_env_list("S2DOCS_MCP_ALLOWED_HOSTS", DEFAULT_MCP_ALLOWED_HOSTS),
+        mcp_allowed_origins=_env_list("S2DOCS_MCP_ALLOWED_ORIGINS", DEFAULT_MCP_ALLOWED_ORIGINS),
     )
 
 
