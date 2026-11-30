@@ -53,17 +53,31 @@ async def _reap_loop(db: Database, interval: int) -> None:
 
 
 def create_app(db_path: Path | None = None, *, mount_mcp: bool = True, workspace: Path | None = None) -> FastAPI:
-    db = Database(db_path or get_settings().db_path)
-    workspace = workspace or get_settings().workspace_dir
+    settings = get_settings()
+    db = Database(db_path or settings.db_path)
+    workspace = workspace or settings.workspace_dir
 
     mcp_server = None
     mcp_asgi = None
     if mount_mcp:
+        from mcp.server.transport_security import TransportSecuritySettings
+
         from s2docs.mcp_server import create_mcp_server
 
         mcp_server = create_mcp_server(db, workspace)
-        # Build the MCP ASGI app now so the session manager exists for the lifespan.
-        mcp_asgi = mcp_server.streamable_http_app(streamable_http_path="/", stateless_http=True)
+        # Build the MCP ASGI app now so the session manager exists for the lifespan. The DNS-rebinding
+        # allowlist comes from config rather than the SDK's `host=` seed, which is loopback-only: this
+        # server binds 0.0.0.0 and is reached by LAN IP, tailnet IP or a front-door name, all of which
+        # the seed answered `421 Invalid Host header`. Unset config keeps the seed's loopback set.
+        mcp_asgi = mcp_server.streamable_http_app(
+            streamable_http_path="/",
+            stateless_http=True,
+            transport_security=TransportSecuritySettings(
+                enable_dns_rebinding_protection=True,
+                allowed_hosts=list(settings.mcp_allowed_hosts),
+                allowed_origins=list(settings.mcp_allowed_origins),
+            ),
+        )
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
