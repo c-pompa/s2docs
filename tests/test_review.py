@@ -99,7 +99,12 @@ def test_missing_ref_raises(repo):
         review.build_scope(repo=repo, base="main", branch="nope")
 
 
-def test_non_repo_path_raises(tmp_path):
+def test_non_repo_path_raises(tmp_path, monkeypatch):
+    # The suite is often run with TMPDIR inside the checkout (the documented dev loop exports
+    # TMPDIR=$PWD/.pytest-tmp), so tmp_path itself lives in a repo and git's upward search finds it —
+    # the call then fails on the refs ("unknown ref 'feat'") instead of on the missing repository.
+    # Ceiling the search at tmp_path's parent keeps the fixture a non-repo wherever $TMPDIR points.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
     with pytest.raises(review.ReviewError, match="not a git repository"):
         review.build_scope(repo=tmp_path, base="main", branch="feat")
 
