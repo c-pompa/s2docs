@@ -1208,7 +1208,9 @@ function renderNav(active) {
     hrefFor: sectionHref,
     disabledFor: (id) => (id === "script" || id === "examples") && !g?.script_api,
   });
-  $("#build").textContent = g?.current_build ? `build ${g.current_build} · ${g.patch_version || ""}` : "not indexed";
+  const bits = [g?.patch_version, g?.schema_label].filter(Boolean).join(" · ");
+  $("#build").textContent = g?.current_build ? `build ${g.current_build}${bits ? ` · ${bits}` : ""}` : "not indexed";
+  $("#build").title = g?.schema_label ? `schema ${g.schema_label} (docs/SCHEMA-VERSIONS.md)` : "";
 }
 
 // Fold + filter wiring, bound ONCE on the container (delegated), so the periodic re-render of #nav
@@ -2207,12 +2209,13 @@ const ROUTES = {
     }
     const empty = diffIsEmpty(d);
     const widened = !!literalPair && (d.from_build !== literalPair[0] || d.to_build !== literalPair[1]);
-    const opts = builds.map((b) => [String(b.build_number), `${b.build_number} (${b.patch_version || ""})`]);
+    const opts = builds.map((b) => [String(b.build_number), `${b.build_number} (${b.schema_label || b.patch_version || ""})`]);
     const byNum = Object.fromEntries(builds.map((b) => [b.build_number, b]));
     // Build metadata for the summary header, from GET /api/games/{game}/builds.
     const meta = (n) => {
       const b = byNum[n] || {};
       const bits = [
+        b.schema_label,
         b.patch_version && `patch ${b.patch_version}`,
         b.version_date,
         b.source_commit && `commit ${String(b.source_commit).slice(0, 10)}`,
@@ -2922,7 +2925,7 @@ const ROUTES = {
   async stats() {
     const s = await api("/stats");
     return `<h1>Index stats</h1><p class="muted">Schema version ${s.schema_version}</p>
-      ${s.games.map((g) => `<h2>${esc(g.name)} <span class="muted">build ${esc(g.current_build ?? "—")} · ${esc(g.patch_version ?? "")} · ${esc(g.version_date ?? "")}</span></h2>
+      ${s.games.map((g) => `<h2>${esc(g.name)} <span class="muted">build ${esc(g.current_build ?? "—")}${g.patch_version ? ` · patch ${esc(g.patch_version)}` : ""}${g.schema_label ? ` · ${esc(g.schema_label)}` : ""} · ${esc(g.version_date ?? "")}</span></h2>
         <div class="grid">${Object.entries(s.counts[g.id] || {}).map(([k, n]) => `<div class="card"><div class="n">${n.toLocaleString()}</div><div class="muted">${esc(k)}</div></div>`).join("")}</div>`).join("")}`;
   },
 };
@@ -2936,7 +2939,7 @@ async function home() {
   const g = state.games.find((x) => x.id === state.game);
   const tile = (n, label, sec) => `<a class="card" href="#/${enc(state.game)}/${sec}"><div class="n">${(n || 0).toLocaleString()}</div><div class="muted">${esc(label)}</div></a>`;
   return `<h1>${esc(g?.name || state.game)}</h1>
-    <p class="muted">Pulled from game build ${esc(g?.current_build ?? "—")} via SteamTracking GameTracking dumps.
+    <p class="muted">Pulled from game build ${esc(g?.current_build ?? "—")}${g?.schema_label ? ` (schema ${esc(g.schema_label)})` : ""} via SteamTracking GameTracking dumps.
     Search above, or browse a section.</p>
     <div class="grid">${tile(c.convars, "console variables", "convars")}${tile(c.commands, "console commands", "convars")}
     ${tile(c.entities, "Hammer entities", "entities")}${tile(c.schema_classes, "schema classes", "schema")}

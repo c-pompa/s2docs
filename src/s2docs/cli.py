@@ -217,6 +217,42 @@ def _cmd_stats(_: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_schema_versions(args: argparse.Namespace) -> int:
+    """`s2docs schema-versions`: the declared schema eras, plus what each indexed game resolves to."""
+    from s2docs.schema_versions import ERAS, era_label
+
+    eras = [
+        {
+            "game": e.game,
+            "slug": e.slug,
+            "label": era_label(e),
+            "starts": e.starts.isoformat(),
+            "ends": e.ends.isoformat() if e.ends else None,
+            "version": e.version,
+            "note": e.note,
+        }
+        for e in ERAS
+    ]
+    current: list[dict] = []
+    try:
+        from s2docs.db.repository import Repository
+
+        with Database(get_settings().db_path).reader() as conn:
+            current = [
+                {"game": g.id, "build": g.current_build, "version_date": g.version_date,
+                 "label": g.schema_label}
+                for g in Repository(conn).games()
+            ]
+    except (DatabaseNotInitialized, FileNotFoundError):
+        pass  # registry-only answer is still useful on a box with no index
+    human = []
+    for e in ERAS:
+        span = f"{e.starts.isoformat()} .. {(e.ends.isoformat() if e.ends else 'open')}"
+        human.append(f"{e.game:9} {era_label(e):32} {span:24} {e.note}")
+    human += [f"current   {c['game']}: build {c['build']} -> {c['label']}" for c in current if c["build"]]
+    return _emit(args, {"eras": eras, "current": current}, human)
+
+
 def _cmd_surfaces(args: argparse.Namespace) -> int:
     """`s2docs surfaces`: which operations exist, and which surface (CLI, API, MCP) exposes each.
 
@@ -1311,6 +1347,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=_cmd_mcp)
 
     sub.add_parser("stats", help="Show indexed counts").set_defaults(fn=_cmd_stats)
+
+    p = sub.add_parser("schema-versions", help="Named schema eras (dl-2026-christmasupdate-0.0.1) and the "
+                                               "label each indexed build resolves to")
+    p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Machine-readable output")
+    p.set_defaults(fn=_cmd_schema_versions)
 
     p = sub.add_parser("surfaces", help="Which named operations exist, and where (CLI/API/MCP) each is exposed")
     p.add_argument("--gaps", action="store_true",
