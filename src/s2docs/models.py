@@ -39,6 +39,11 @@ class GameInfo(BaseModel):
     patch_version: str | None = None
     version_date: str | None = None
     script_api: str | None = None
+    schema_label: str | None = Field(
+        default=None,
+        description="Named schema snapshot of the current build, e.g. 'dl-2026-christmasupdate-0.0.1' "
+        "(see docs/SCHEMA-VERSIONS.md)",
+    )
 
 
 class BuildInfo(BaseModel):
@@ -49,6 +54,10 @@ class BuildInfo(BaseModel):
     source_commit: str | None
     ingested_at: str
     is_current: bool
+    schema_label: str | None = Field(
+        default=None,
+        description="Named schema snapshot, e.g. 'dl-2026-christmasupdate-0.0.1' (see docs/SCHEMA-VERSIONS.md)",
+    )
 
 
 class SearchHit(BaseModel):

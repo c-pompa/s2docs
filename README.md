@@ -29,6 +29,8 @@ Everything is extracted from each game build, then served three ways:
 
 No game install is needed. Entity lookups merge both entity sources. Every member is tagged `runtime` (registered by the binary), `valve_fgd` (an editor-only key from Valve's FGD) or `both`. The Valve Developer Community wiki is not ingested: it sits behind an anti-bot proof-of-work wall (Anubis) that deliberately blocks scripted clients. See [RESEARCH.md](RESEARCH.md) for the full source survey.
 
+Every build also resolves to a named schema snapshot — `dl-2026-christmasupdate-0.0.1`, `dl-2026-default-0.0.1`, `cs2-2026-default-0.0.1` — so a large content update is comparable by name, not just build number. `uv run s2docs schema-versions` prints the declared eras and what each indexed game currently resolves to; the procedure for starting, bumping and closing an event is in [docs/SCHEMA-VERSIONS.md](docs/SCHEMA-VERSIONS.md).
+
 ## Quick start
 
 ```bash
