@@ -17,6 +17,7 @@ from s2docs import models as m
 from s2docs.config import GAMES
 from s2docs.db.connection import schema_version
 from s2docs.db.fts import build_match_query
+from s2docs.schema_versions import label_for
 
 MAX_LIMIT = 200
 
@@ -112,6 +113,7 @@ class Repository:
                 patch_version=r["patch_version"],
                 version_date=r["version_date"],
                 script_api=GAMES[r["id"]].script_api if r["id"] in GAMES else None,
+                schema_label=label_for(r["id"], r["version_date"]),
             )
             for r in rows
         ]
@@ -122,7 +124,13 @@ class Repository:
             "is_current FROM builds WHERE game_id = ? ORDER BY build_number DESC",
             (game,),
         ).fetchall()
-        return [m.BuildInfo(**{**dict(r), "is_current": bool(r["is_current"])}) for r in rows]
+        return [
+            m.BuildInfo(
+                **{**dict(r), "is_current": bool(r["is_current"])},
+                schema_label=label_for(game, r["version_date"]),
+            )
+            for r in rows
+        ]
 
     def build_id(self, game: str, build: int | None = None) -> int:
         if build is None:
