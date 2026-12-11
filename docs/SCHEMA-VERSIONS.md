@@ -63,6 +63,25 @@ Resolution picks the latest matching entry, so every build from that date wears 
 builds keep `0.0.1`. Bump for **Valve's** schema changes; our own parser fixes never move the version,
 because they do not change what the game ships.
 
+## Where the window comes from
+
+Valve announces event windows in the Steam news post for the app (`store.steampowered.com/news/app/<appid>`).
+The text is **prose inside the post**, not a structured field: the public
+`ISteamNews/GetNewsForApp/v2` endpoint (no key needed) returns the post in `appnews.newsitems[].contents`, and
+a window reads like "will run from Thursday December 10th, 2026 to Tuesday January 12th, 2027." The store
+events JSON endpoint (`/events/ajaxgeteventsforapp`) redirects to the news hub and exposes no start/end
+timestamps, so there is nothing machine-readable to ingest — read the sentence, record it in `ERAS`, and keep
+the registry as the audited source. One-off check:
+
+```bash
+curl -s "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=1422450&count=5&maxlength=0" \
+  | python3 -c "import json,sys; [print(i['title'], '|', i['contents'][:400]) for i in json.load(sys.stdin)['appnews']['newsitems']]"
+```
+
+The 2026 holiday window (Dec 10 2026 – Jan 12 2027 inclusive) is recorded on the `christmasupdate` era;
+builds from 2027-01-13 fall back to `dl-2027-default-0.0.1` unless a default era with a bumped version is
+added first.
+
 ## End of an event (revert to the default series)
 
 1. Set the event era's `ends` to the announced last day (inclusive). Builds after it fall back to the

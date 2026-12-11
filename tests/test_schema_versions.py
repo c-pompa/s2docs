@@ -35,6 +35,9 @@ def test_deadlock_labels_switch_at_the_holiday_update():
     assert label_for("deadlock", "Dec 10 2026 12:16:28") == "dl-2026-christmasupdate-0.0.1"
     # An event keeps the year it started in, even when the build lands in January.
     assert label_for("deadlock", "Jan 05 2027 09:00:00") == "dl-2026-christmasupdate-0.0.1"
+    # Valve's announced window is inclusive: Dec 10 2026 through Jan 12 2027; the next day reverts.
+    assert label_for("deadlock", "Jan 12 2027 23:59:59") == "dl-2026-christmasupdate-0.0.1"
+    assert label_for("deadlock", "Jan 13 2027 00:00:00") == "dl-2027-default-0.0.1"
 
 
 def test_default_series_follows_the_build_year():
