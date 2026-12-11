@@ -80,7 +80,8 @@ _ERAS: tuple[SchemaEra, ...] = (
     # CS2 has no seasonal schema line; the default series covers every build.
     SchemaEra("cs2", "default", date(2026, 1, 1), None, "0.0.1", "baseline"),
     # Deadlock, 2026. Holiday update shipped 2026-12-10 (build 6905): Christmas broker, seasonal
-    # snow, New Year fireworks. End date is Valve's to announce; set `ends` when it is public.
+    # snow, New Year fireworks. Valve announced the event window in the Steam news post: Dec 10 2026
+    # through Jan 12 2027 inclusive (store.steampowered.com/news/app/1422450/view/708916870625886389).
     SchemaEra(
         "deadlock", "default", date(2026, 1, 1), date(2026, 12, 9), "0.0.1", "baseline before the holiday update"
     ),
@@ -88,9 +89,10 @@ _ERAS: tuple[SchemaEra, ...] = (
         "deadlock",
         "christmasupdate",
         date(2026, 12, 10),
-        None,
+        date(2027, 1, 12),
         "0.0.1",
-        "2026 holiday update: Christmas broker, seasonal snow, New Year fireworks (build 6905)",
+        "2026 holiday update (build 6905): Christmas broker, seasonal snow, New Year fireworks; "
+        "Valve window Dec 10 2026 - Jan 12 2027",
     ),
 )
 
